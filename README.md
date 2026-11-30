@@ -17,7 +17,7 @@ Aplicación web completa para la inscripción de estudiantes a las propuestas de
 
 ```bash
 npm install
-cp .env.example .env
+# Crear .env con las variables de la tabla siguiente (DATABASE_URL debe venir del entorno)
 npm run setup   # prisma db push + seed: 12 cursos, 14 propuestas y 337 estudiantes
 npm run dev
 ```
@@ -36,7 +36,7 @@ npm start
 
 | Variable | Descripción | Default |
 | --- | --- | --- |
-| `DATABASE_URL` | Archivo SQLite (por defecto `file:./dev.db`, relativo a `prisma/`) | obligatoria |
+| `DATABASE_URL` | Archivo SQLite (p. ej. `file:./dev.db`, relativo a `prisma/`); hay que proveerla desde el entorno | obligatoria |
 | `TEACHER_PASSWORD` | Contraseña del panel docente | obligatoria |
 | `GOOGLE_SERVICE_ACCOUNT_EMAIL` | Correo del service account | opcional |
 | `GOOGLE_PRIVATE_KEY` | Clave privada con `\n` literales | opcional |
