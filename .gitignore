@@ -11,10 +11,15 @@ build/
 
 # Variables de entorno y secretos (nunca commitear)
 .env
+.env.local
+.env.production.local
+.env.*.local
 .env.*
-!.env.example
 *service-account*.json
 credentials*.json
+
+# Cliente Prisma generado para tests SQLite
+src/generated/
 
 # Base de datos local
 *.db
