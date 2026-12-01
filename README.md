@@ -116,7 +116,7 @@ Los parámetros también pueden cambiarse en la fila `equityConfig` de la tabla 
 El seed es determinista y genera:
 
 - Los 12 cursos con la nomenclatura exacta: `1°A`, `1°B`, `2°A`, `2°B`, `3°A`, `3°B`, `5°MMO`, `5°IP`, `6°MMO`, `6°IP`, `7°MMO`, `7°IP`. Los 4° años organizan y no se cargan como asistentes.
-- 14 propuestas (incluidas "Género y diversidad", "Nuevas masculinidades" y "Disidencias y derechos"), con 3 grupos cada una.
+- 14 propuestas reales del Foro 2026 (por ejemplo "Ludopatía en la secundaria", "Salud mental y alimentación" y "Ciberbullying en la escuela secundaria"), con 3 grupos cada una.
 - 337 estudiantes: 28 por curso y 29 en `7°IP`. Incluye 8 estudiantes no binaries, 5 que prefirieron no decir y 7 nombres autopercibidos.
 - Casos de desbalance estructural: `1°B` tiene mayoría de mujeres y `2°A` mayoría de varones, para probar el algoritmo.
 
