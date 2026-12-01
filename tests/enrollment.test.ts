@@ -6,6 +6,7 @@ import {
   eliminarInscripcion,
   eliminarInscripcionesDePropuesta,
 } from "../src/lib/eliminar-inscripciones";
+import { obtenerPorCurso } from "../src/lib/docentes-data";
 import { buildNameKey, inscripcionSchema, type InscripcionInput } from "../src/lib/validation";
 
 const environment = {
@@ -189,5 +190,18 @@ describe("eliminación de inscripciones", () => {
       ok: false,
       code: "invalid",
     });
+  });
+});
+
+describe("panel por curso", () => {
+  it("solo lista estudiantes con al menos una propuesta asignada", async () => {
+    const filas = await obtenerPorCurso("1°A");
+    expect(filas.length).toBeGreaterThan(0);
+    expect(filas.every((fila) => fila.propuestas.length > 0)).toBe(true);
+
+    const totalDelCurso = await prisma.student.count({
+      where: { courseId: "1°A" },
+    });
+    expect(filas.length).toBeLessThan(totalDelCurso);
   });
 });

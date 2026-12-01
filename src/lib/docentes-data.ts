@@ -71,7 +71,12 @@ export async function obtenerPorPropuesta(propuestaId?: number): Promise<FilaPro
 
 export async function obtenerPorCurso(curso?: string): Promise<FilaCurso[]> {
   const students = await prisma.student.findMany({
-    where: curso ? { courseId: curso } : undefined,
+    where: {
+      ...(curso ? { courseId: curso } : {}),
+      // El seed carga el padrón completo para el motor de equidad, pero la
+      // tabla del panel solo debe mostrar a quienes se inscribieron.
+      enrollments: { some: {} },
+    },
     include: {
       enrollments: {
         include: { group: { include: { proposal: true } } },
