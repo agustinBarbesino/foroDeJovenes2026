@@ -6,91 +6,91 @@ export interface SeedProposal {
   description: string;
 }
 
-/** 14 propuestas. Las tres primeras abordan género y diversidad. */
+/** 14 propuestas reales del Foro de Jóvenes 2026. */
 export const SEED_PROPOSALS: SeedProposal[] = [
   {
     id: 1,
-    title: "Género y diversidad",
+    title: "Ludopatía en la secundaria",
     description:
-      "Un espacio para conversar sobre identidades, estereotipos y el respeto a las disidencias. Vos podés traer tus preguntas y construir entre todes una mirada más inclusiva.",
+      "Se trata de pensar cómo las apuestas digitales han afectado a las y los adolescentes, especialmente a quienes están en la escuela secundaria. ¿Cuántos adolescentes apuestan? ¿Cuáles son las condiciones que promueven y posibilitan las apuestas? ¿Qué problemas se derivan de eso? En este foro proponemos pensar en esta problemática.",
   },
   {
     id: 2,
-    title: "Nuevas masculinidades",
+    title: "Salud mental y alimentación",
     description:
-      "Repensemos qué significa ser varón hoy: cuidado, responsabilidad afectiva y vínculos sin violencia. Sin recetas, con charlas honestas.",
+      "Ya que no se suele hablar sobre alimentación y salud mental nos pareció importante pensar en estas cuestiones porque en la adolescencia definen nuestra manera de sentirnos y de relacionarnos. Tenemos que hablar de este tema y de cómo nos afecta, porque desde algo tan simple como ingerir un alimento se producen efectos sobre nuestra manera de sentirnos, vernos y relacionarnos.",
   },
   {
     id: 3,
-    title: "Disidencias y derechos",
+    title: "Consumo problemático de pantallas en la adolescencia",
     description:
-      "Recorrido por los derechos de las personas no binaries y disidentes, las leyes que nos protegen y las luchas que siguen adelante.",
+      "Sueño, falta de creatividad, procrastinación, falta de empatía, sedentarismo, inestabilidad emocional: estos problemas parecen relacionarse con que los y las adolescentes estamos demasiado tiempo frente a una pantalla. En este foro nos proponemos conversar sobre esta problemática que tiene escala global.",
   },
   {
     id: 4,
-    title: "Robótica y automatización",
+    title: "Ciberbullying en la escuela secundaria",
     description:
-      "Armamos prototipos simples y charlamos sobre cómo la robótica transforma los trabajos y la vida cotidiana.",
+      "Este foro habla sobre las nuevas formas de relacionarnos a través de las redes sociales y los dispositivos digitales y hábitos que naturalizamos e implican violencias. Nos proponemos analizar este tema y pensar juntos cómo afrontarlo.",
   },
   {
     id: 5,
-    title: "Programación creativa",
+    title: "El celular en la adolescencia",
     description:
-      "Código, arte y juegos: una introducción a la programación para crear algo propio desde cero.",
+      "¿Cuánto tiempo utilizamos el celular las y los adolescentes? ¿Qué efectos está teniendo este uso? Este foro se propone analizar este tema, situándolo especialmente en la escuela secundaria.",
   },
   {
     id: 6,
-    title: "Inteligencia artificial y ética",
+    title: "Los celos y el paradigma del amor romántico en la adolescencia",
     description:
-      "Qué puede hacer la IA, qué no debería hacer y qué decisiones queremos tomar como sociedad.",
+      "Las canciones de amor, las telenovelas, las series, las redes sociales, nos enseñan formas de relacionarnos que implican violencias. El paradigma del amor romántico dispone maneras de vincularnos que invisibilizan y naturalizan formas de violencia. Este foro propone analizar estas violencias y proponer nuevas formas de pensar los vínculos amorosos.",
   },
   {
     id: 7,
-    title: "Cambio climático y sostenibilidad",
+    title: "Amor propio y vínculos sexoafectivos",
     description:
-      "Del problema a la acción: ideas concretas para cuidar el ambiente en la escuela y en el barrio.",
+      "La secundaria es la época de nuestras primeras relaciones sexoafectivas, en las cuales muchas veces pasan cosas que no nos gustan, nos afectan, nos marcan negativamente. ¿Cómo podemos aprender a vincularnos dejando afuera la violencia? Esta pregunta es el eje de este foro.",
   },
   {
     id: 8,
-    title: "Medios y desinformación",
+    title: "Los vínculos sexoafectivos en la época de las redes sociales",
     description:
-      "Aprender a leer noticias, detectar falacias y cuidar lo que compartimos en redes.",
+      "¿Por qué estabas en línea a esa hora? ¿Te parece que está bien subir esa foto? ¿Por qué le diste me gusta a la publicación de esa persona? Nos proponemos en este foro hablar de cómo cambiaron las relaciones entre las y los adolescentes con las redes sociales: ¿cómo pensar, en este nuevo marco, la violencia de género en los vínculos sexoafectivos en la adolescencia?",
   },
   {
     id: 9,
-    title: "Salud mental y bienestar",
+    title: "Consumismo y Fast Fashion",
     description:
-      "Herramientas para cuidarte y cuidar a quienes te rodean, hablando de emociones sin tabúes.",
+      "La moda, las tendencias y la publicidad nos invitan constantemente a consumir, pero ¿alguna vez nos detenemos a pensar qué impacto tienen nuestras elecciones? ¿El cambio depende de las grandes empresas, del Estado o de nosotros mismos? ¿Y si pequeños cambios en nuestra vida cotidiana fueran el comienzo de una gran transformación?",
   },
   {
     id: 10,
-    title: "Deporte e inclusión",
+    title: "Adicciones en la adolescencia: consumo de vape",
     description:
-      "El deporte como herramienta de encuentro: adaptaciones, juegos cooperativos y equipos diversos.",
+      "En este espacio de debate, nos alejamos de los discursos moralizantes para debatir de igual a igual. ¿En qué medida influye la publicidad y la necesidad de pertenecer al grupo en nuestros consumos actuales? Nuestra idea es romper mitos y compartir herramientas que nos ayuden a fortalecer nuestra autonomía al momento de tomar decisiones.",
   },
   {
     id: 11,
-    title: "Arte y expresión",
+    title: "Conflictos familiares",
     description:
-      "Taller abierto de dibujo, collage y performance para decir lo que a veces no sale en palabras.",
+      "¿Alguna vez sentiste que en tu casa parecen hablar idiomas totalmente distintos? En este espacio vas a descubrir que los choques y discusiones con tus viejos o hermanos no son un castigo ni significan que tu familia esté \"rota\", sino una oportunidad real para entender quién sos y construir tu propio camino.",
   },
   {
     id: 12,
-    title: "Emprendimientos sociales",
+    title: "Desensibilización a través de las redes sociales",
     description:
-      "Ideas de negocio con impacto social: cómo detectar una necesidad y armar un proyecto viable.",
+      "¡Desconectá del scroll, reconectá con lo real! ¿Alguna vez te pusiste a pensar cuántas situaciones violentas ves en tu pantalla antes de seguir deslizando como si nada? En un entorno donde las redes sociales están diseñadas para captar nuestra atención a cambio de dosis inmediatas de dopamina y donde el dolor ajeno rápidamente se convierte en entretenimiento pasajero, es fácil caer en la anestesia emocional. Debatimos entre todos para identificar herramientas que nos permitan salir del \"escrolleo\" infinito.",
   },
   {
     id: 13,
-    title: "Ciudadanía y participación",
+    title: "La discriminación y el racismo en nuestra cultura adolescente",
     description:
-      "Los consejos estudiantiles, las asambleas y la participación: cómo hacer oír tu voz.",
+      "¡Pensamos entre totes cómo deconstruir creencias estigmatizantes de nuestra sociedad! ¿Con qué acciones cotidianas tendemos a invisibilizar a ciertas personas y qué consecuencias puede tener eso? ¿Alguna vez te preguntaste por qué si en 1810 la población afrodescendiente ascendía al 30% de la población, hoy llega solo al 0.7%? ¡Desnaturalizamos estereotipos para reconocer esa diversidad que tanto nos enriquece!",
   },
   {
     id: 14,
-    title: "Cultura digital y videojuegos",
+    title: "Relaciones amorosas en la adolescencia",
     description:
-      "Diseño, narrativa y comunicación en los videojuegos; también un espacio para hablar de representación.",
+      "Del flechazo al ghosteo: ¿Qué hacemos con lo que sentimos? En esta época dominada por las redes sociales, donde predomina la fragilidad de los vínculos y la costumbre de descartar conexiones virtuales con la tecla delete, debatimos cómo reconocer nuestras emociones y prevenir dinámicas de amor \"tóxico\".",
   },
 ];
 
