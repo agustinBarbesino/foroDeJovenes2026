@@ -2,6 +2,7 @@ import { crearClientePrisma } from "../src/lib/db";
 import {
   COURSES,
   DEFAULT_EQUITY_CONFIG,
+  PREVIOUS_SEED_COURSE_SIZES,
   SEED_COURSE_SIZES,
   TOTAL_STUDENTS,
 } from "../src/lib/config";
@@ -9,6 +10,11 @@ import {
   SEED_PROPOSALS,
   buildGenderPlan,
 } from "../src/lib/seed-data";
+import {
+  expectedSeedNameKeys,
+  seedPreferredName,
+  seedStudentName,
+} from "../src/lib/seed-students";
 
 // El seed corre contra la conexión directa, no la pooled.
 const prisma = crearClientePrisma({ pooled: false });
@@ -24,24 +30,6 @@ function mulberry32(seed: number): () => number {
     return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
   };
 }
-
-const FIRST_NAMES = [
-  "Sofía", "Lucía", "Martina", "Camila", "Valentina", "Julieta", "Emma", "María",
-  "Agustina", "Paula", "Lara", "Mía", "Aurora", "Clara", "Zoe", "Ana",
-  "Elena", "Iris", "Noa", "Mila", "Renata", "Alma", "Vera", "Nina",
-  "Lía", "Antonella", "Guadalupe", "Milagros", "Florencia", "Candela", "Daiana", "Ludmila",
-  "Sabrina", "Tatiana", "Vanesa", "Romina", "Silvina", "Natalia", "Brenda", "Cinthia",
-];
-
-const LAST_NAMES = [
-  "García", "Rodríguez", "González", "Fernández", "López", "Martínez", "Sánchez", "Pérez",
-  "Gómez", "Martín", "Jiménez", "Ruiz", "Hernández", "Díaz", "Moreno", "Álvarez",
-  "Romero", "Navarro", "Torres", "Domínguez", "Vázquez", "Ríos", "Mendes", "Costa",
-  "Silva", "Ferreyra", "Acosta", "Medina", "Barrios", "Ortiz", "Benítez", "Sosa",
-  "Castillo", "Ramírez", "Flores", "Peralta", "Aguirre", "Rojas", "Núñez", "Luna",
-];
-
-const PREFERRED_NAMES = ["Luchi", "Nachi", "Vero", "Cami", "Juli", "Toto", "Nina"];
 
 async function main() {
   const random = mulberry32(2026);
@@ -87,14 +75,8 @@ async function main() {
   for (const [courseId, size] of Object.entries(SEED_COURSE_SIZES)) {
     const genders = genderPlan[courseId];
     for (let i = 0; i < size; i++) {
-      const firstName = FIRST_NAMES[globalIndex % FIRST_NAMES.length];
-      const lastName =
-        LAST_NAMES[Math.floor(globalIndex / FIRST_NAMES.length) % LAST_NAMES.length];
-      const preferredName =
-        globalIndex % 53 === 0
-          ? PREFERRED_NAMES[globalIndex % PREFERRED_NAMES.length]
-          : null;
-      const nameKey = `${firstName}|${lastName}|${courseId}`.toLocaleLowerCase("es-AR");
+      const { firstName, lastName, nameKey } = seedStudentName(globalIndex, courseId);
+      const preferredName = seedPreferredName(globalIndex);
 
       await prisma.student.upsert({
         where: { nameKey },
@@ -106,9 +88,28 @@ async function main() {
           gender: genders[i],
           courseId,
         },
-        update: {},
+        // Los estudiantes del seed son andamiaje: si cambió el plan de
+        // género, actualizamos el dato para que la equidad use el correcto.
+        update: { gender: genders[i], preferredName },
       });
       globalIndex++;
+    }
+  }
+
+  // Al cambiar los tamaños de curso, los nombres generados se corren de lugar.
+  // Borramos solo los estudiantes del seed anterior que ya no corresponden y
+  // que no tienen ninguna inscripción, para no tocar datos reales.
+  const currentKeys = expectedSeedNameKeys(SEED_COURSE_SIZES);
+  const previousKeys = expectedSeedNameKeys(PREVIOUS_SEED_COURSE_SIZES);
+  const obsolete = [...previousKeys].filter((key) => !currentKeys.has(key));
+  if (obsolete.length > 0) {
+    const deleted = await prisma.student.deleteMany({
+      where: { nameKey: { in: obsolete }, enrollments: { none: {} } },
+    });
+    if (deleted.count > 0) {
+      console.log(
+        `Seed: ${deleted.count} estudiantes viejos sin inscripciones eliminados.`,
+      );
     }
   }
 

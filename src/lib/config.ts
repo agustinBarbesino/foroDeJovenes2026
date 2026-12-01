@@ -64,11 +64,32 @@ export const DEFAULT_EQUITY_CONFIG: EquityConfig = {
   proposalCount: 14,
   choicesPerStudent: 3,
   groupsPerProposal: 3,
-  baseSlotCapacity: 2,
+  // El curso más grande (3°A/3°B, 38 estudiantes) necesita 2,71 lugares por
+  // grupo en promedio (38 × 3 elecciones / 42 grupos). Redondeamos a 3 y
+  // sumamos 1 de holgura para absorber el reparto desigual entre propuestas:
+  // con 3, una demanda apenas despareja deja estudiantes sin turno posible.
+  baseSlotCapacity: 4,
   metricsMinCell: 3,
 };
 
+/** Cantidades reales de estudiantes por curso para el Foro 2026. */
 export const SEED_COURSE_SIZES: Record<string, number> = {
+  "1°A": 35,
+  "1°B": 35,
+  "2°A": 34,
+  "2°B": 35,
+  "3°A": 38,
+  "3°B": 38,
+  "5°MMO": 32,
+  "5°IP": 18,
+  "6°MMO": 23,
+  "6°IP": 13,
+  "7°MMO": 24,
+  "7°IP": 12, // 337 estudiantes en total
+};
+
+/** Tamaños del seed anterior; se usan para limpiar estudiantes viejos. */
+export const PREVIOUS_SEED_COURSE_SIZES: Record<string, number> = {
   "1°A": 28,
   "1°B": 28,
   "2°A": 28,
@@ -80,7 +101,7 @@ export const SEED_COURSE_SIZES: Record<string, number> = {
   "6°MMO": 28,
   "6°IP": 28,
   "7°MMO": 28,
-  "7°IP": 29, // 337 estudiantes en total
+  "7°IP": 29,
 };
 
 export const TOTAL_STUDENTS = Object.values(SEED_COURSE_SIZES).reduce(
