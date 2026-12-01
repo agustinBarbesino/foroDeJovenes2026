@@ -8,12 +8,13 @@
     "start": "next start",
     "lint": "next lint",
     "typecheck": "tsc --noEmit",
-    "pretest": "DATABASE_URL=file:./test.db prisma db push --skip-generate --accept-data-loss",
+    "pretest": "DATABASE_URL=file:./test.db prisma generate --schema prisma/schema.test.prisma && DATABASE_URL=file:./test.db prisma db push --schema prisma/schema.test.prisma --force-reset --skip-generate --accept-data-loss",
     "test": "vitest run --passWithNoTests",
     "test:watch": "vitest",
     "db:push": "prisma db push",
-    "seed": "tsx prisma/seed.ts",
-    "setup": "prisma db push && npm run seed",
+    "db:seed": "tsx prisma/seed.ts",
+    "seed": "npm run db:seed",
+    "setup": "prisma db push && npm run db:seed",
     "postinstall": "prisma generate"
   },
   "dependencies": {
