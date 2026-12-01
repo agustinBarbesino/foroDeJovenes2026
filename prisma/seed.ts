@@ -1,4 +1,4 @@
-import { PrismaClient } from "@prisma/client";
+import { crearClientePrisma } from "../src/lib/db";
 import {
   COURSES,
   DEFAULT_EQUITY_CONFIG,
@@ -10,7 +10,8 @@ import {
   buildGenderPlan,
 } from "../src/lib/seed-data";
 
-const prisma = new PrismaClient();
+// El seed corre contra la conexión directa, no la pooled.
+const prisma = crearClientePrisma({ pooled: false });
 
 /** PRNG determinista: el seed siempre genera los mismos estudiantes. */
 function mulberry32(seed: number): () => number {
@@ -45,34 +46,36 @@ const PREFERRED_NAMES = ["Luchi", "Nachi", "Vero", "Cami", "Juli", "Toto", "Nina
 async function main() {
   const random = mulberry32(2026);
 
-  // Reset en orden seguro para poder correr `npm run seed` las veces que haga falta.
-  await prisma.enrollment.deleteMany();
-  await prisma.group.deleteMany();
-  await prisma.student.deleteMany();
-  await prisma.proposal.deleteMany();
-  await prisma.course.deleteMany();
-  await prisma.setting.deleteMany();
-  await prisma.syncStatus.deleteMany();
+  // Idempotente: si los datos ya existen, no se duplican ni se pisan.
+  for (const course of COURSES) {
+    await prisma.course.upsert({
+      where: { id: course.id },
+      create: {
+        id: course.id,
+        year: course.year,
+        label: course.label,
+      },
+      update: {},
+    });
+  }
 
-  await prisma.course.createMany({
-    data: COURSES.map((course) => ({
-      id: course.id,
-      year: course.year,
-      label: course.label,
-    })),
-  });
+  for (const proposal of SEED_PROPOSALS) {
+    await prisma.proposal.upsert({
+      where: { id: proposal.id },
+      create: proposal,
+      update: {},
+    });
+  }
 
-  await prisma.proposal.createMany({ data: SEED_PROPOSALS });
-
-  const proposals = await prisma.proposal.findMany({ orderBy: { id: "asc" } });
-  await prisma.group.createMany({
-    data: proposals.flatMap((proposal) =>
-      Array.from({ length: DEFAULT_EQUITY_CONFIG.groupsPerProposal }, (_, i) => ({
-        proposalId: proposal.id,
-        index: i + 1,
-      })),
-    ),
-  });
+  for (const proposal of SEED_PROPOSALS) {
+    for (let index = 1; index <= DEFAULT_EQUITY_CONFIG.groupsPerProposal; index++) {
+      await prisma.group.upsert({
+        where: { proposalId_index: { proposalId: proposal.id, index } },
+        create: { proposalId: proposal.id, index },
+        update: {},
+      });
+    }
+  }
 
   const genderPlan = buildGenderPlan(random);
   let globalIndex = 0;
@@ -87,16 +90,19 @@ async function main() {
         globalIndex % 53 === 0
           ? PREFERRED_NAMES[globalIndex % PREFERRED_NAMES.length]
           : null;
+      const nameKey = `${firstName}|${lastName}|${courseId}`.toLocaleLowerCase("es-AR");
 
-      await prisma.student.create({
-        data: {
+      await prisma.student.upsert({
+        where: { nameKey },
+        create: {
           firstName,
           lastName,
-          nameKey: `${firstName}|${lastName}|${courseId}`.toLocaleLowerCase("es-AR"),
+          nameKey,
           preferredName,
           gender: genders[i],
           courseId,
         },
+        update: {},
       });
       globalIndex++;
     }
@@ -104,7 +110,10 @@ async function main() {
 
   await prisma.setting.upsert({
     where: { key: "equityConfig" },
-    create: { key: "equityConfig", value: JSON.stringify(DEFAULT_EQUITY_CONFIG) },
+    create: {
+      key: "equityConfig",
+      value: JSON.stringify(DEFAULT_EQUITY_CONFIG),
+    },
     update: { value: JSON.stringify(DEFAULT_EQUITY_CONFIG) },
   });
 
@@ -124,8 +133,10 @@ async function main() {
   console.log(
     `Seed listo: ${courses} cursos, ${proposalsCount} propuestas, ${groups} grupos y ${students} estudiantes.`,
   );
-  if (students !== TOTAL_STUDENTS) {
-    throw new Error(`Se esperaban ${TOTAL_STUDENTS} estudiantes, se crearon ${students}`);
+  if (students < TOTAL_STUDENTS) {
+    throw new Error(
+      `Faltan estudiantes del seed: se esperaban al menos ${TOTAL_STUDENTS}, hay ${students}.`,
+    );
   }
 }
 
