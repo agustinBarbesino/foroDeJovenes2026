@@ -54,6 +54,7 @@ Todos los cambios notables se documentan acá. El formato sigue [Keep a Changelo
 
 ### Changed
 
+- Las 14 propuestas del seed se reemplazan por las reales del Foro 2026; el `upsert` actualiza título y descripción sin duplicar ni perder inscripciones.
 - Prisma pasa de SQLite a PostgreSQL para producción y usa `DATABASE_URL_POOLED` en runtime, con `DATABASE_URL` como fallback.
 - El seed ahora es idempotente: usa `upsert` con claves estables y no borra datos existentes.
 - Los tests de integración usan un schema SQLite aislado (`prisma/schema.test.prisma`) para seguir corriendo sin una base Postgres.

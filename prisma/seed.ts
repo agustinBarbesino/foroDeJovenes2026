@@ -63,7 +63,11 @@ async function main() {
     await prisma.proposal.upsert({
       where: { id: proposal.id },
       create: proposal,
-      update: {},
+      // Actualiza título y descripción si la propuesta ya existía con datos viejos.
+      update: {
+        title: proposal.title,
+        description: proposal.description,
+      },
     });
   }
 
