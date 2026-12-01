@@ -3,7 +3,7 @@
 Aplicación web completa para la inscripción de estudiantes a las propuestas del Foro de Jóvenes de una escuela secundaria técnica, con criterios explícitos de equidad por año/curso y de inclusión de personas no binaries.
 
 - **Frontend y backend**: Next.js (App Router), React, TypeScript, Tailwind CSS y componentes estilo shadcn/ui.
-- **Datos**: SQLite con Prisma, transacciones para la inscripción atómica.
+- **Datos**: Prisma Postgres (PostgreSQL) en producción; SQLite aislado solo para los tests de integración.
 - **Validación**: Zod.
 - **Tests**: Vitest (motor de equidad, inscripción, panel y Sheets mockeado).
 - **Integración**: Google Sheets API v4 con service account.
@@ -11,32 +11,79 @@ Aplicación web completa para la inscripción de estudiantes a las propuestas de
 ## Requisitos
 
 - Node.js 18.18 o superior (probado con Node 18.19).
+- Una base PostgreSQL para desarrollo local, o las variables de Prisma Postgres de Vercel.
 - Un spreadsheet de Google y un service account si se quiere sincronización (opcional: la app funciona sin esto).
 
 ## Instalación y ejecución
 
 ```bash
 npm install
-# Crear .env con las variables de la tabla siguiente (DATABASE_URL debe venir del entorno)
+# Crear .env con DATABASE_URL (Postgres) y el resto de las variables de la tabla siguiente
 npm run setup   # prisma db push + seed: 12 cursos, 14 propuestas y 337 estudiantes
 npm run dev
 ```
 
+El seed es idempotente: si los datos ya existen, no se duplican ni se borran. Se puede volver a correr sin perder inscripciones.
+
 - Formulario público: <http://localhost:3000>
 - Panel docente: <http://localhost:3000/docentes> (contraseña: `TEACHER_PASSWORD` en `.env`)
 
-Para producción:
+Para producción local:
 
 ```bash
 npm run build
 npm start
 ```
 
+## Deploy en Vercel con Prisma Postgres
+
+La integración de Prisma Postgres de Vercel administra las variables de conexión; no las crees a mano.
+
+| Variable | Uso |
+| --- | --- |
+| `DATABASE_URL` | Conexión directa. La usan las migraciones, `prisma db push` y el seed. |
+| `DATABASE_URL_POOLED` | Conexión agrupada. La usa la app en runtime serverless (`src/lib/db.ts`). |
+| `POSTGRES_URL`, `PRISMA_DATABASE_URL` | Alias de `DATABASE_URL` que puede publicar la integración. |
+
+- No crees `DATABASE_URL` manualmente. Si ya existe una variable vacía con ese nombre, borrala antes de conectar la integración.
+- El `postinstall` ejecuta `prisma generate`, así que el build de Vercel genera el cliente automáticamente.
+- Si cambiás `prisma/schema.prisma` o `src/lib/db.ts`, hacé un redeploy **sin caché** (desmarcá "Use existing build cache").
+
+### Migrar y seedear producción desde local
+
+```bash
+# 1. Descargar las variables del proyecto de Vercel
+npx vercel env pull .env.production.local
+
+# 2. Aplicar el schema usando la conexión directa, NO la pooled
+npx dotenv-cli -e .env.production.local -- npx prisma db push
+
+# 3. Cargar los datos iniciales (idempotente)
+npx dotenv-cli -e .env.production.local -- npm run db:seed
+```
+
+Si preferís no usar `dotenv-cli`, exportá manualmente la conexión directa copiada desde Vercel → Storage → tu base Prisma Postgres:
+
+```bash
+export DATABASE_URL="postgres://..."
+npx prisma db push
+npm run db:seed
+```
+
+### Verificación
+
+1. Abrí la URL pública.
+2. Confirmá que aparecen las 14 propuestas en el formulario.
+3. Completá una inscripción de prueba y verificá que se vea en el panel docente.
+
+Si la app no muestra propuestas, revisá que el seed haya corrido contra la base correcta y que `DATABASE_URL_POOLED` esté configurada en Vercel.
+
 ### Variables de entorno
 
 | Variable | Descripción | Default |
 | --- | --- | --- |
-| `DATABASE_URL` | Archivo SQLite (p. ej. `file:./dev.db`, relativo a `prisma/`); hay que proveerla desde el entorno | obligatoria |
+| `DATABASE_URL` | Conexión directa a PostgreSQL; se usa para migraciones, `prisma db push` y seed | obligatoria |
+| `DATABASE_URL_POOLED` | Conexión agrupada para runtime serverless; si falta, se usa `DATABASE_URL` | recomendada en Vercel |
 | `TEACHER_PASSWORD` | Contraseña del panel docente | obligatoria |
 | `GOOGLE_SERVICE_ACCOUNT_EMAIL` | Correo del service account | opcional |
 | `GOOGLE_PRIVATE_KEY` | Clave privada con `\n` literales | opcional |
@@ -58,10 +105,11 @@ Los parámetros también pueden cambiarse en la fila `equityConfig` de la tabla 
 | `npm run build` / `npm start` | Build y servidor de producción |
 | `npm run lint` | ESLint |
 | `npm run typecheck` | TypeScript (`tsc --noEmit`) |
-| `npm test` | 27 tests con Vitest (usa `prisma/test.db`, aislado) |
-| `npm run db:push` | Sincronizar el schema con la base |
-| `npm run seed` | Recargar datos iniciales |
-| `npm run setup` | `db:push` + `seed` |
+| `npm test` | 27 tests con Vitest (SQLite aislado en `prisma/test.db`) |
+| `npm run db:push` | Sincronizar el schema con la base configurada |
+| `npm run db:seed` | Cargar o completar los datos iniciales (idempotente) |
+| `npm run seed` | Alias de `db:seed` |
+| `npm run setup` | `db:push` + `db:seed` |
 
 ## Datos iniciales
 
@@ -71,6 +119,8 @@ El seed es determinista y genera:
 - 14 propuestas (incluidas "Género y diversidad", "Nuevas masculinidades" y "Disidencias y derechos"), con 3 grupos cada una.
 - 337 estudiantes: 28 por curso y 29 en `7°IP`. Incluye 8 estudiantes no binaries, 5 que prefirieron no decir y 7 nombres autopercibidos.
 - Casos de desbalance estructural: `1°B` tiene mayoría de mujeres y `2°A` mayoría de varones, para probar el algoritmo.
+
+El seed usa `upsert` sobre claves estables (id de curso, id de propuesta, `proposalId + index` de grupo, `nameKey` de estudiante). Correrlo dos veces no duplica registros ni borra inscripciones existentes.
 
 ## Formulario de inscripción
 
