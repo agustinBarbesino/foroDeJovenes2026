@@ -11,11 +11,11 @@ const datos: SheetsData = {
   generatedAt: "2026-11-26T00:00:00.000Z",
   totalInscriptos: 3,
   participaciones: 9,
-  propuestas: [{ id: 1, titulo: "Género y diversidad", completa: false, inscriptos: 3 }],
+  propuestas: [{ id: 1, titulo: "Ludopatía en la secundaria", completa: false, inscriptos: 3 }],
   porPropuesta: [
     {
       propuestaId: 1,
-      titulo: "Género y diversidad",
+      titulo: "Ludopatía en la secundaria",
       filas: [
         {
           grupo: 1,
@@ -55,13 +55,13 @@ const datos: SheetsData = {
       curso: "1°A",
       anio: 1,
       genero: "No binario",
-      propuesta: "Género y diversidad",
+      propuesta: "Ludopatía en la secundaria",
       grupo: 2,
     },
   ],
   metricas: [
-    { propuesta: "Género y diversidad", grupo: 1, anio: 1, curso: "1°A", genero: "Femenino", cantidad: 1 },
-    { propuesta: "Género y diversidad", grupo: 2, anio: 1, curso: "1°A", genero: "Masculino", cantidad: 4 },
+    { propuesta: "Ludopatía en la secundaria", grupo: 1, anio: 1, curso: "1°A", genero: "Femenino", cantidad: 1 },
+    { propuesta: "Ludopatía en la secundaria", grupo: 2, anio: 1, curso: "1°A", genero: "Masculino", cantidad: 4 },
   ],
   metricsMinCell: 3,
 };
@@ -84,14 +84,14 @@ describe("payload de Google Sheets", () => {
   it("genera Resumen, hoja por propuesta, Inscripciones y Métricas", () => {
     expect(hojas.map((hoja) => hoja.name)).toEqual([
       "Resumen",
-      "Género y diversidad",
+      "Ludopatía en la secundaria",
       "Inscripciones",
       "Métricas",
     ]);
   });
 
   it("no expone género individual en la hoja de la propuesta", () => {
-    const hoja = hojas.find((h) => h.name === "Género y diversidad")!;
+    const hoja = hojas.find((h) => h.name === "Ludopatía en la secundaria")!;
     const encabezado = hoja.rows.find((fila) => fila[0] === "Grupo")!;
     expect(encabezado).not.toContain("Género");
     expect(hoja.rows.some((fila) => fila[0] === "Género (agregado)")).toBe(true);
@@ -107,10 +107,10 @@ describe("payload de Google Sheets", () => {
 
     const metricas = hojas.find((h) => h.name === "Métricas")!;
     expect(metricas.rows).toContainEqual([
-      "Género y diversidad", 1, 1, "1°A", "Femenino", "<3",
+      "Ludopatía en la secundaria", 1, 1, "1°A", "Femenino", "<3",
     ]);
     expect(metricas.rows).toContainEqual([
-      "Género y diversidad", 2, 1, "1°A", "Masculino", 4,
+      "Ludopatía en la secundaria", 2, 1, "1°A", "Masculino", 4,
     ]);
   });
 });
