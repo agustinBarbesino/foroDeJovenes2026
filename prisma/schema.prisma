@@ -7,12 +7,12 @@ generator client {
 }
 
 datasource db {
-  provider = "sqlite"
+  provider = "postgresql"
   url      = env("DATABASE_URL")
 }
 
-// SQLite no soporta enums nativos. Se usa String con validación Zod en la capa
-// de aplicación; estos valores son las únicas etiquetas válidas.
+// Se usa String con validación Zod en la capa de aplicación para mantener el
+// modelo portable; estos valores son las únicas etiquetas válidas.
 // Femenino | Masculino | No binario | Prefiero no decir
 
 model Course {

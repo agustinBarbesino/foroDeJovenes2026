@@ -51,3 +51,11 @@ Todos los cambios notables se documentan acá. El formato sigue [Keep a Changelo
 ### Removed
 
 - `.env.example` del repositorio. La configuración necesaria se documenta en la tabla de variables del README; `DATABASE_URL` debe proveerse desde el entorno.
+
+### Changed
+
+- Prisma pasa de SQLite a PostgreSQL para producción y usa `DATABASE_URL_POOLED` en runtime, con `DATABASE_URL` como fallback.
+- El seed ahora es idempotente: usa `upsert` con claves estables y no borra datos existentes.
+- Los tests de integración usan un schema SQLite aislado (`prisma/schema.test.prisma`) para seguir corriendo sin una base Postgres.
+- Nuevo script `db:seed`; `seed` queda como alias y `setup` usa `db:seed`.
+- README con el flujo de deploy, migración y seed contra Prisma Postgres en Vercel.
