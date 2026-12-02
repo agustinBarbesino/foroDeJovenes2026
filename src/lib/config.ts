@@ -64,13 +64,40 @@ export const DEFAULT_EQUITY_CONFIG: EquityConfig = {
   proposalCount: 14,
   choicesPerStudent: 3,
   groupsPerProposal: 3,
-  // El curso más grande (3°A/3°B, 38 estudiantes) necesita 2,71 lugares por
-  // grupo en promedio (38 × 3 elecciones / 42 grupos). Redondeamos a 3 y
-  // sumamos 1 de holgura para absorber el reparto desigual entre propuestas:
-  // con 3, una demanda apenas despareja deja estudiantes sin turno posible.
+  // Cupo por curso+propuesta+turno. El total de los 3 turnos es 12 por curso
+  // (18 en 3°A y 3°B, que se configuran en COURSE_SLOT_CAPACITY).
   baseSlotCapacity: 4,
   metricsMinCell: 3,
 };
+
+/**
+ * Cursos con un cupo mayor por turno. 3°A y 3°B tienen 38 estudiantes, así
+ * que se les permite 6 por propuesta y turno (18 en los tres turnos).
+ */
+export const COURSE_SLOT_CAPACITY: Record<string, number> = {
+  "3°A": 6,
+  "3°B": 6,
+};
+
+/** Cupo total de un curso en una propuesta y un turno. */
+export function slotCapacityForCourse(
+  courseId: string,
+  config: EquityConfig = DEFAULT_EQUITY_CONFIG,
+): number {
+  return COURSE_SLOT_CAPACITY[courseId] ?? config.baseSlotCapacity;
+}
+
+/**
+ * Tope por género binario: la mitad del cupo del turno (50/50). Con 4 lugares
+ * son 2 por género; con 6 son 3. "No binario" y "Prefiero no decir" no tienen
+ * tope propio: ocupan lugares del cupo total.
+ */
+export function genderSlotCapacityForCourse(
+  courseId: string,
+  config: EquityConfig = DEFAULT_EQUITY_CONFIG,
+): number {
+  return Math.ceil(slotCapacityForCourse(courseId, config) / 2);
+}
 
 /** Cantidades reales de estudiantes por curso para el Foro 2026. */
 export const SEED_COURSE_SIZES: Record<string, number> = {

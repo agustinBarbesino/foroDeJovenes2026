@@ -60,3 +60,12 @@ Todos los cambios notables se documentan acá. El formato sigue [Keep a Changelo
 - Los tests de integración usan un schema SQLite aislado (`prisma/schema.test.prisma`) para seguir corriendo sin una base Postgres.
 - Nuevo script `db:seed`; `seed` queda como alias y `setup` usa `db:seed`.
 - README con el flujo de deploy, migración y seed contra Prisma Postgres en Vercel.
+
+### Changed
+
+- La asignación de turnos ahora es por orden de llegada: se llena el turno 1 y solo se avanza al 2 (y luego al 3) cuando se llena el cupo del curso o del género.
+- Cupo por curso+propuesta+turno: 4 estudiantes (6 en `3°A` y `3°B`), sin tope por año ni overflow.
+- Cupo por género binario: 50/50 dentro de cada turno (2, o 3 en `3°A`/`3°B`). `No binario` y `Prefiero no decir` comparten el cupo total.
+- La inscripción usa una transacción `Serializable` en PostgreSQL para que los envíos simultáneos no sobrellenen un turno.
+- El motor deja de balancear carga y género por puntaje; el orden de preferencia es siempre el turno más temprano disponible.
+- Tests del motor y de rotación adaptados a los nuevos cupos y a la demanda balanceada por género.

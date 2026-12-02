@@ -1,6 +1,6 @@
 # Foro de Jóvenes 2026
 
-Aplicación web completa para la inscripción de estudiantes a las propuestas del Foro de Jóvenes de una escuela secundaria técnica, con criterios explícitos de equidad por año/curso y de inclusión de personas no binaries.
+Aplicación web completa para la inscripción de estudiantes a las propuestas del Foro de Jóvenes de una escuela secundaria técnica, con cupos por curso, turno y género, y rotación de 3 turnos.
 
 - **Frontend y backend**: Next.js (App Router), React, TypeScript, Tailwind CSS y componentes estilo shadcn/ui.
 - **Datos**: Prisma Postgres (PostgreSQL) en producción; SQLite aislado solo para los tests de integración.
@@ -92,7 +92,7 @@ Si la app no muestra propuestas, revisá que el seed haya corrido contra la base
 | `PROPOSAL_COUNT` | Cantidad de propuestas | `14` |
 | `GROUPS_PER_PROPOSAL` | Grupos por propuesta | `3` |
 | `CHOICES_PER_STUDENT` | Propuestas que elige cada estudiante | `3` |
-| `BASE_SLOT_CAPACITY` | Cupo base por año+curso+grupo | `4` |
+| `BASE_SLOT_CAPACITY` | Cupo base por curso+propuesta+turno (3°A y 3°B usan 6) | `4` |
 | `METRICS_MIN_CELL` | Mínimo de casos para publicar una celda agregada | `3` |
 
 Los parámetros también pueden cambiarse en la fila `equityConfig` de la tabla `Setting`. Si cambiás `PROPOSAL_COUNT` o `GROUPS_PER_PROPOSAL`, volvé a correr `npm run setup` para recrear grupos.
@@ -137,31 +137,28 @@ Ruta `/docentes`, protegida con `TEACHER_PASSWORD` mediante una cookie httpOnly 
 - Exportación CSV de cada tabla (con BOM para Excel) y botón "Sincronizar con Google Sheets" con el estado de la última sync.
 - Todo borrado exitoso reprograma la sync automática con el mismo debounce de 30 s que el alta. Si Sheets falla, la eliminación ya fue respondida y no se bloquea.
 
-## Algoritmo de equidad
+## Asignación de turnos
 
-El motor vive en `src/lib/equity.ts` y es una función pura: recibe el estado (grupos, inscripciones, tamaño y composición de cada curso) y devuelve decisiones. La misma función calcula las propuestas disponibles y elige el grupo al confirmar, así que no puede haber diferencia entre "se mostró" y "se asignó".
+El motor vive en `src/lib/equity.ts` y es una función pura: recibe el estado (grupos e inscripciones) y devuelve decisiones. La misma función calcula las propuestas disponibles y elige el turno al confirmar, así que no puede haber diferencia entre "se mostró" y "se asignó".
 
-- **Restricciones duras**: cupo por slot `año + curso + grupo` y tope de estudiantes por año en cada grupo (`ceil(capacidad_del_grupo / 6)`).
-- **Rotación por turnos**: el índice del grupo (1, 2 o 3) es el turno. Al confirmar, las 3 propuestas se resuelven juntas evaluando las 6 permutaciones posibles; cada estudiante queda con una propuesta en el turno 1, otra en el 2 y otra en el 3. Si ninguna combinación entra, no se crea nada y se ofrecen alternativas.
-- **Equilibrio F/M**: blando y **proporcional a la composición real del curso**. Un 50/50 fijo dejaría sin lugar a cursos con mayoría de un género; por eso el objetivo por slot usa la proporción de mujeres del curso sobre el tamaño real del grupo. No se infiere género a partir del nombre.
-- **No binaries y "prefiero no decir"**: no cuentan para el balance F/M, pero ocupan el slot. El puntaje penaliza repetir personas no binaries en el mismo `grupo + curso`, para distribuirlas entre los 3 grupos sin clustering. Nunca se les asigna un slot binario ni se les infiere sexo.
-- **Capacidad**: `BASE_SLOT_CAPACITY = 4` por curso y grupo. El curso más grande necesita `38 × 3 / 42 = 2,71` lugares en promedio; 3 alcanzarían con un reparto perfecto, pero el 4.º absorbe la demanda desigual entre propuestas. Con estos tamaños no hace falta overflow.
-- **Propuesta completa**: se oculta cuando ninguno de sus 3 grupos puede aceptar el perfil del estudiante; globalmente se marca completa cuando todos sus slots están llenos.
+- **Orden de llegada**: cada propuesta se llena por el turno 1 y solo se pasa al 2 (y después al 3) cuando el cupo del curso o del género está lleno. No hay balanceo por carga ni tope por año.
+- **Cupo por curso y turno**: 4 estudiantes por propuesta y turno (12 en los tres turnos). En `3°A` y `3°B` el cupo es 6 por turno (18 en total) porque tienen 38 estudiantes.
+- **Cupo por género**: 50/50 dentro de cada turno. Cada género binario puede ocupar hasta la mitad del cupo (2, o 3 en `3°A`/`3°B`). `No binario` y `Prefiero no decir` no tienen cupo propio: ocupan lugares del cupo total, así que pueden entrar mientras quede lugar.
+- **Rotación**: el índice del grupo (1, 2 o 3) es el turno. Al confirmar, las 3 propuestas se resuelven juntas con backtracking, respetando el orden en que el estudiante las eligió. Cada estudiante queda con una propuesta en cada turno. Si no hay combinación posible, no se crea nada y se ofrecen alternativas.
+- **Concurrencia**: en PostgreSQL la inscripción usa una transacción `Serializable` y reintenta ante conflictos. Si dos envíos simultáneos no superan los cupos, comparten el turno más temprano; si uno ya no entra, se mueve al siguiente.
+- **Propuesta completa**: se oculta cuando ninguno de sus grupos puede aceptar al perfil; globalmente se marca completa cuando todos sus cupos de curso están llenos.
 
 Fórmulas clave:
 
 ```text
 participaciones      = estudiantes × CHOICES_PER_STUDENT = 337 × 3 = 1011
 grupos               = PROPOSAL_COUNT × GROUPS_PER_PROPOSAL = 14 × 3 = 42
-lugares base         = grupos × cursos × BASE_SLOT_CAPACITY = 42 × 12 × 4 = 2016
-lugares por curso    = CHOICES_PER_STUDENT × estudiantes_del_curso
-requerido por slot   = estudiantes_del_curso × CHOICES_PER_STUDENT / grupos
-overflow por curso   = max(0, lugares por curso - grupos × BASE_SLOT_CAPACITY)
-máximo por año/grupo = ceil(capacidad_total_del_grupo / 6)
-objetivo F por slot  = tamaño_real_del_slot × mujeres_del_curso / binarios_del_curso
+cupo por turno       = 4 (6 en 3°A y 3°B)
+cupo por propuesta   = cupo por turno × 3 = 12 (18 en 3°A y 3°B)
+cupo por género      = ceil(cupo por turno / 2) = 2 (3 en 3°A y 3°B)
 ```
 
-Si un slot está lleno se prueba otro turno de la misma propuesta; si ninguno sirve, la propuesta no se ofrece. La inscripción ordena las propuestas elegidas por escasez antes de resolver las 6 permutaciones de turnos.
+Si el turno 1 de una propuesta está lleno para el curso/género, se prueba el turno 2 y luego el 3. Si ninguno sirve, la propuesta no se ofrece.
 
 ## Google Sheets
 

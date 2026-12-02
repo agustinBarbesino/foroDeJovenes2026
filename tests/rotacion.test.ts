@@ -8,6 +8,8 @@ import {
   DEFAULT_EQUITY_CONFIG,
   SEED_COURSE_SIZES,
   TOTAL_STUDENTS,
+  genderSlotCapacityForCourse,
+  slotCapacityForCourse,
   type Gender,
 } from "../src/lib/config";
 
@@ -55,20 +57,26 @@ describe("rotación por turnos", () => {
       Object.values(SEED_COURSE_SIZES).reduce((a, b) => a + b, 0),
     );
 
-    // Demanda balanceada: cada curso reparte sus elecciones entre todas las
-    // propuestas y cada estudiante elige 3 propuestas distintas.
+    // Demanda balanceada por curso y género: cada grupo de estudiantes del
+    // mismo género reparte sus 3 elecciones en round-robin entre todas las
+    // propuestas, para que ninguna propuesta reciba más de lo que permite el
+    // cupo 50/50 de ese género.
     const byCourse = new Map<string, typeof students>();
     for (const student of students) {
       const list = byCourse.get(student.courseId) ?? [];
       list.push(student);
       byCourse.set(student.courseId, list);
     }
+    const counters = new Map<string, number>();
     const picks = new Map<number, number[]>();
     for (const list of byCourse.values()) {
-      for (const [i, student] of list.entries()) {
+      for (const student of list) {
+        const key = `${student.courseId}|${student.gender}`;
+        const offset = counters.get(key) ?? 0;
+        counters.set(key, offset + 1);
         picks.set(
           student.id,
-          [0, 1, 2].map((r) => PROPOSALS[(i + r) % PROPOSALS.length]),
+          [0, 1, 2].map((r) => PROPOSALS[(offset * 3 + r) % PROPOSALS.length]),
         );
       }
     }
@@ -131,15 +139,23 @@ describe("rotación por turnos", () => {
     expect(conflictos).toEqual([]);
     expect(state.enrollments).toHaveLength(TOTAL_STUDENTS * 3);
 
-    // Ningún slot año+curso+grupo supera la capacidad configurada y el
-    // reparto no concentra a un curso entero en un solo turno.
-    const perSlot = new Map<string, number>();
+    // Ningún slot curso+grupo supera el cupo del curso y ningún género
+    // binario supera el 50% del turno.
+    const perSlot = new Map<string, { total: number; Femenino: number; Masculino: number }>();
     for (const enrollment of state.enrollments) {
       const key = `${enrollment.groupId}|${enrollment.courseId}`;
-      perSlot.set(key, (perSlot.get(key) ?? 0) + 1);
+      const slot = perSlot.get(key) ?? { total: 0, Femenino: 0, Masculino: 0 };
+      slot.total++;
+      if (enrollment.gender === "Femenino" || enrollment.gender === "Masculino") {
+        slot[enrollment.gender]++;
+      }
+      perSlot.set(key, slot);
     }
-    for (const count of perSlot.values()) {
-      expect(count).toBeLessThanOrEqual(DEFAULT_EQUITY_CONFIG.baseSlotCapacity);
+    for (const [key, slot] of perSlot) {
+      const courseId = key.split("|")[1];
+      expect(slot.total).toBeLessThanOrEqual(slotCapacityForCourse(courseId));
+      expect(slot.Femenino).toBeLessThanOrEqual(genderSlotCapacityForCourse(courseId));
+      expect(slot.Masculino).toBeLessThanOrEqual(genderSlotCapacityForCourse(courseId));
     }
   });
 });
