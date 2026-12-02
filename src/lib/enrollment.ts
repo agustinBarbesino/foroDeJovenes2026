@@ -2,9 +2,7 @@ import type { Prisma } from "@prisma/client";
 import { prisma } from "./db";
 import {
   asignarTurnos,
-  buildOverflowMap,
   elegirGrupo,
-  evaluarGrupo,
   propuestasDisponibles,
   type EquityState,
   type Profile,
@@ -60,6 +58,11 @@ export async function inscribir(input: InscripcionInput): Promise<EnrollmentResu
     studentKey: buildNameKey(input.nombre, input.apellido, input.curso),
   };
 
+  // En SQLite (tests) no se puede fijar el nivel de aislamiento. En Postgres
+  // usamos Serializable para que dos envíos simultáneos no lean el mismo cupo
+  // y terminen sobrellenando un turno.
+  const esSqlite = (process.env.DATABASE_URL ?? "").startsWith("file:");
+
   for (let attempt = 0; attempt < 3; attempt++) {
     try {
       return await prisma.$transaction(
@@ -98,21 +101,11 @@ export async function inscribir(input: InscripcionInput): Promise<EnrollmentResu
           }
 
           const state: EquityState = await loadEquityState(tx);
-          const overflow = buildOverflowMap(state, config);
 
-          // Las más escasas primero: así intentamos acomodar las 3 aunque
-          // otra inscripción haya ocupado lugares mientras tanto.
-          const viableGroups = (proposalId: number) =>
-            state.groups.filter(
-              (group) =>
-                group.proposalId === proposalId &&
-                evaluarGrupo(state, group, profile, overflow, config).viable,
-            ).length;
-          const ordered = [...selectedIds].sort(
-            (a, b) => viableGroups(a) - viableGroups(b),
-          );
-
-          const sinCupo = ordered.filter(
+          // El turno se asigna por orden de llegada: se intenta el 1, luego el
+          // 2 y luego el 3. Solo se pasa al siguiente cuando el cupo del curso
+          // o del género ya está lleno.
+          const sinCupo = selectedIds.filter(
             (id) => elegirGrupo(state, profile, id, config) === null,
           );
           if (sinCupo.length > 0) {
@@ -149,15 +142,15 @@ export async function inscribir(input: InscripcionInput): Promise<EnrollmentResu
           state.courseGenders[input.curso][input.genero]++;
 
           // Las 3 propuestas se resuelven juntas: cada una va a un turno
-          // distinto (grupo 1, 2 o 3). Sin esto, un estudiante podía quedar
-          // con dos propuestas en el mismo turno.
-          const matching = asignarTurnos(state, profile, ordered, config);
+          // distinto (grupo 1, 2 o 3). Se respeta el orden en que el
+          // estudiante las eligió y se prefiere el turno más temprano.
+          const matching = asignarTurnos(state, profile, selectedIds, config);
           if (!matching) {
             throw new EnrollmentConflict({
               ok: false,
               code: "unavailable",
               message:
-                "Esas 3 propuestas no se pueden ubicar en 3 turnos distintos. Cambiá una de las propuestas.",
+                "Esas 3 propuestas no se pueden ubicar en 3 turnos distintos con el cupo disponible. Cambiá una de las propuestas.",
               alternativas: propuestasDisponibles(state, profile, config).filter(
                 (id) => !selectedIds.includes(id),
               ),
@@ -193,7 +186,7 @@ export async function inscribir(input: InscripcionInput): Promise<EnrollmentResu
             asignaciones,
           };
         },
-        { timeout: 10_000 },
+        { timeout: 10_000, ...(esSqlite ? {} : { isolationLevel: "Serializable" }) },
       );
     } catch (error) {
       if (error instanceof EnrollmentConflict) return error.payload;

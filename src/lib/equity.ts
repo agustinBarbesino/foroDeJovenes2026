@@ -1,23 +1,27 @@
 /**
- * Motor puro de equidad. No depende de Prisma ni de la UI: recibe un estado
- * inmutable y devuelve decisiones. La API y los tests usan exactamente la
- * misma lógica, así no puede divergir "lo que se ofrece" de "lo que se asigna".
+ * Motor puro de asignación de turnos. No depende de Prisma ni de la UI: recibe
+ * un estado inmutable y devuelve decisiones. La API y los tests usan
+ * exactamente la misma lógica, así no puede divergir "lo que se ofrece" de "lo
+ * que se asigna".
  *
  * Reglas:
- *  - Año y curso son restricciones duras (cupo por slot año+curso+grupo).
- *  - F/M es una restricción blanda: se busca la proporción real del curso,
- *    porque un 50/50 fijo dejaría sin lugar a cursos desbalanceados.
- *  - No binaries y "prefiero no decir" NO cuentan para el balance F/M, pero
- *    SÍ ocupan el slot y se reparten entre grupos para evitar clustering.
- *  - El índice del grupo (1, 2 o 3) es el turno de rotación. Un estudiante
- *    debe quedar en un turno distinto por cada una de sus 3 propuestas.
+ *  - El orden de llegada manda: se completa el turno 1 y solo se pasa al 2
+ *    (y después al 3) cuando el cupo del curso o del género está lleno.
+ *  - Cupo por curso + propuesta + turno: 4 (6 en 3°A y 3°B). El total de los
+ *    tres turnos es 12 (18 en 3°A y 3°B).
+ *  - Cupo por género binario: la mitad del cupo del turno (50/50). "No
+ *    binario" y "Prefiero no decir" no tienen cupo propio: ocupan lugares del
+ *    cupo total.
+ *  - No hay tope por año: el año ya está determinado por el curso.
+ *  - El índice del grupo (1, 2 o 3) es el turno de rotación. Cada estudiante
+ *    conserva una propuesta en el turno 1, otra en el 2 y otra en el 3.
  */
 
 import {
   DEFAULT_EQUITY_CONFIG,
   GENDERS,
-  YEAR_BY_COURSE,
-  YEARS,
+  genderSlotCapacityForCourse,
+  slotCapacityForCourse,
   type EquityConfig,
   type Gender,
 } from "./config";
@@ -38,75 +42,26 @@ export interface EnrollmentInfo {
 export interface EquityState {
   groups: GroupInfo[];
   enrollments: EnrollmentInfo[];
-  /** Cantidad total de estudiantes por curso (para calcular el overflow). */
+  /** Cantidad total de estudiantes por curso. También lista los cursos. */
   courseSizes: Record<string, number>;
-  /** Distribución de género de TODOS los estudiantes del curso, no solo inscriptos. */
+  /** Distribución de género del padrón; se conserva para métricas futuras. */
   courseGenders: Record<string, Record<Gender, number>>;
 }
 
 export interface Profile {
   courseId: string;
   gender: Gender;
-  /** Solo para desempatar de forma determinista; nunca se usa para inferir género. */
+  /** Se conserva para trazabilidad; la asignación ya no lo usa para desempatar. */
   studentKey?: string | number;
 }
 
 export interface Evaluation {
   viable: boolean;
-  score: number;
-  reason?: "slot_full" | "year_full" | "course_full";
+  reason?: "slot_full" | "gender_full";
 }
 
 const isBinaryGender = (gender: Gender) =>
   gender === "Femenino" || gender === "Masculino";
-
-/** Hash FNV-1a: estable entre corridas y máquinas. */
-function hash(value: string): number {
-  let h = 2166136261;
-  for (let i = 0; i < value.length; i++) {
-    h ^= value.charCodeAt(i);
-    h = Math.imul(h, 16777619);
-  }
-  return h >>> 0;
-}
-
-/**
- * El total de participaciones (337*3 = 1011) supera los 1008 lugares base.
- * Calculamos cuántos lugares extra necesita cada curso y los asignamos a los
- * primeros grupos (orden determinista) sin concentrarlos en un solo slot.
- */
-export function buildOverflowMap(
-  state: EquityState,
-  config: EquityConfig = DEFAULT_EQUITY_CONFIG,
-): Map<string, number> {
-  const overflow = new Map<string, number>();
-  const totalGroups = state.groups.length || 1;
-  const sortedGroups = [...state.groups].sort(
-    (a, b) => hash(`${a.proposalId}:${a.index}`) - hash(`${b.proposalId}:${b.index}`),
-  );
-
-  for (const [courseId, size] of Object.entries(state.courseSizes)) {
-    const needed =
-      config.choicesPerStudent * size - totalGroups * config.baseSlotCapacity;
-    for (let i = 0; i < needed; i++) {
-      const group = sortedGroups[i % sortedGroups.length];
-      const key = `${group.id}|${courseId}`;
-      overflow.set(key, (overflow.get(key) ?? 0) + 1);
-    }
-  }
-
-  return overflow;
-}
-
-export function slotCapacity(
-  state: EquityState,
-  groupId: number,
-  courseId: string,
-  overflow: Map<string, number>,
-  config: EquityConfig = DEFAULT_EQUITY_CONFIG,
-): number {
-  return config.baseSlotCapacity + (overflow.get(`${groupId}|${courseId}`) ?? 0);
-}
 
 interface SlotCounts {
   total: number;
@@ -139,125 +94,60 @@ function countBy(
   return counts;
 }
 
-/** Cantidad de personas no binaries o que prefirieron no decir en un grupo. */
-function nonBinaryCount(
-  state: EquityState,
-  groupId: number,
-  courseId?: string,
-): number {
-  return state.enrollments.filter(
-    (e) =>
-      e.groupId === groupId &&
-      (!courseId || e.courseId === courseId) &&
-      !isBinaryGender(e.gender),
-  ).length;
-}
-
-/** Proporción de mujeres entre los estudiantes binarios del curso. */
-export function femaleShare(
-  state: EquityState,
-  courseId: string,
-): number {
-  const counts = state.courseGenders[courseId];
-  if (!counts) return 0.5;
-  const binaryTotal = counts.Femenino + counts.Masculino;
-  if (binaryTotal === 0) return 0.5;
-  return counts.Femenino / binaryTotal;
-}
-
-function totalCapacityForGroup(
-  state: EquityState,
-  groupId: number,
-  overflow: Map<string, number>,
-  config: EquityConfig,
-): number {
-  return Object.keys(state.courseSizes).reduce(
-    (sum, courseId) => sum + slotCapacity(state, groupId, courseId, overflow, config),
-    0,
-  );
-}
-
 /**
- * Evalúa un grupo para un perfil. Es la ÚNICA fuente de verdad usada tanto por
- * `propuestasDisponibles` como por `elegirGrupo`.
+ * Evalúa si un grupo puede recibir al perfil. Es la ÚNICA fuente de verdad
+ * usada tanto por `propuestasDisponibles` como por `elegirGrupo` y
+ * `asignarTurnos`.
+ *
+ * No hay puntaje: el orden de preferencia es simplemente el índice del turno
+ * (1, 2, 3). Un grupo solo deja de ser viable cuando se llena el cupo total
+ * del curso o el cupo de su género binario.
  */
 export function evaluarGrupo(
   state: EquityState,
   group: GroupInfo,
   profile: Profile,
-  overflow: Map<string, number>,
   config: EquityConfig = DEFAULT_EQUITY_CONFIG,
 ): Evaluation {
-  const year = YEAR_BY_COURSE[profile.courseId];
-  const capacity = slotCapacity(state, group.id, profile.courseId, overflow, config);
+  const capacity = slotCapacityForCourse(profile.courseId, config);
+  const genderCapacity = genderSlotCapacityForCourse(profile.courseId, config);
   const slot = countBy(
     state,
     (e) => e.groupId === group.id && e.courseId === profile.courseId,
   );
-  const yearCount = countBy(
-    state,
-    (e) => e.groupId === group.id && YEAR_BY_COURSE[e.courseId] === year,
-  ).total;
-  const groupCapacity = totalCapacityForGroup(state, group.id, overflow, config);
-  const maxPerYear = Math.ceil(groupCapacity / YEARS.length);
 
-  // RESTRICCIONES DURAS
-  if (slot.total >= capacity) return { viable: false, score: Infinity, reason: "slot_full" };
-  if (yearCount >= maxPerYear) return { viable: false, score: Infinity, reason: "year_full" };
-
-  let score = 0;
-
-  if (isBinaryGender(profile.gender)) {
-    // Proporción del curso aplicada al tamaño REAL del grupo, no al cupo:
-    // así un grupo a medio llenar no se sobrecarga para llegar a una meta
-    // pensada para el grupo completo.
-    const nextTotal = slot.total + 1;
-    const targetF = nextTotal * femaleShare(state, profile.courseId);
-    const targetM = nextTotal - targetF;
-    const nextF = slot.Femenino + (profile.gender === "Femenino" ? 1 : 0);
-    const nextM = slot.Masculino + (profile.gender === "Masculino" ? 1 : 0);
-    score += 10 * (Math.abs(nextF - targetF) + Math.abs(nextM - targetM));
-  } else {
-    // Sin cupo binario: solo se reparte entre grupos. Preferimos el grupo con
-    // menos personas no binaries de ese mismo año+curso, y luego del grupo.
-    score += 100 * nonBinaryCount(state, group.id, profile.courseId);
-    score += 20 * nonBinaryCount(state, group.id);
+  if (slot.total >= capacity) {
+    return { viable: false, reason: "slot_full" };
   }
 
-  // Equilibrio de carga entre los 3 grupos y entre años.
-  const groupLoad = countBy(state, (e) => e.groupId === group.id).total;
-  score += 5 * groupLoad;
-  score += yearCount;
+  if (isBinaryGender(profile.gender) && slot[profile.gender] >= genderCapacity) {
+    return { viable: false, reason: "gender_full" };
+  }
 
-  // Desempate estable (no depende del orden de iteración de la DB).
-  const key = profile.studentKey ?? `${profile.courseId}:${profile.gender}`;
-  score += hash(`${key}:${group.id}`) / 1_000_000_000;
-
-  return { viable: true, score };
+  // "No binario" y "Prefiero no decir" no tienen tope propio: solo compiten
+  // por el cupo total del turno.
+  return { viable: true };
 }
 
-/** Elige el mejor grupo viable de una propuesta, o `null` si no hay lugar. */
+/**
+ * Elige el primer turno viable de una propuesta: 1, luego 2 y luego 3. Así el
+ * turno más temprano se llena primero y solo se avanza cuando ya no entra.
+ */
 export function elegirGrupo(
   state: EquityState,
   profile: Profile,
   proposalId: number,
   config: EquityConfig = DEFAULT_EQUITY_CONFIG,
 ): GroupInfo | null {
-  const overflow = buildOverflowMap(state, config);
-  const groups = state.groups.filter((g) => g.proposalId === proposalId);
-  let best: GroupInfo | null = null;
-  let bestScore = Infinity;
+  const groups = state.groups
+    .filter((group) => group.proposalId === proposalId)
+    .sort((a, b) => a.index - b.index);
 
   for (const group of groups) {
-    const evaluation = evaluarGrupo(state, group, profile, overflow, config);
-    if (!evaluation.viable) continue;
-    if (evaluation.score < bestScore) {
-      best = group;
-      bestScore = evaluation.score;
-    }
+    if (evaluarGrupo(state, group, profile, config).viable) return group;
   }
 
-  return best;
+  return null;
 }
 
 export interface TurnAssignment {
@@ -265,30 +155,13 @@ export interface TurnAssignment {
   group: GroupInfo;
 }
 
-/** Permutaciones de 0..n-1. Para 3 turnos son solo 6 combinaciones. */
-function permutations(n: number): number[][] {
-  if (n === 0) return [[]];
-  const result: number[][] = [];
-  for (const previous of permutations(n - 1)) {
-    for (let position = 0; position <= previous.length; position++) {
-      result.push([
-        ...previous.slice(0, position),
-        n - 1,
-        ...previous.slice(position),
-      ]);
-    }
-  }
-  return result;
-}
-
 /**
  * Asigna las propuestas elegidas a turnos distintos (uno por grupo 1, 2 y 3).
- * Prueba las 6 permutaciones posibles y devuelve la de mejor puntaje, o `null`
- * si no hay forma de ubicar las 3 propuestas en 3 turnos diferentes.
  *
- * Cada grupo pertenece a una sola propuesta y a un solo turno, así que evaluar
- * los pares (propuesta, turno) por separado es suficiente: no hay interacción
- * de cupo entre las asignaciones del mismo estudiante.
+ * Recorre las propuestas en el orden en que las eligió el estudiante y prueba
+ * los turnos 1, 2 y 3 con backtracking. Devuelve la primera combinación viable,
+ * que es la que ubica las primeras propuestas en los turnos más tempranos
+ * disponibles. Si no existe ninguna combinación, devuelve `null`.
  */
 export function asignarTurnos(
   state: EquityState,
@@ -299,46 +172,40 @@ export function asignarTurnos(
   const turns = config.groupsPerProposal;
   if (proposalIds.length !== turns || turns === 0) return null;
 
-  const overflow = buildOverflowMap(state, config);
-  const candidates = proposalIds.map((proposalId) => {
-    const byIndex = new Map(
+  const groupsByProposal = new Map<number, GroupInfo[]>();
+  for (const proposalId of proposalIds) {
+    groupsByProposal.set(
+      proposalId,
       state.groups
         .filter((group) => group.proposalId === proposalId)
-        .map((group) => [group.index, group]),
+        .sort((a, b) => a.index - b.index),
     );
-    return Array.from({ length: turns }, (_, turn) => {
-      const group = byIndex.get(turn + 1);
-      if (!group) return null;
-      const evaluation = evaluarGrupo(state, group, profile, overflow, config);
-      return evaluation.viable ? { group, score: evaluation.score } : null;
-    });
-  });
-
-  let best: TurnAssignment[] | null = null;
-  let bestScore = Infinity;
-
-  for (const permutation of permutations(turns)) {
-    let score = 0;
-    const assignment: TurnAssignment[] = [];
-    let valid = true;
-
-    for (const [index, proposalId] of proposalIds.entries()) {
-      const candidate = candidates[index][permutation[index]];
-      if (!candidate) {
-        valid = false;
-        break;
-      }
-      score += candidate.score;
-      assignment.push({ proposalId, group: candidate.group });
-    }
-
-    if (valid && score < bestScore) {
-      best = assignment;
-      bestScore = score;
-    }
   }
 
-  return best;
+  const usedTurns = new Set<number>();
+  const assignment: TurnAssignment[] = [];
+
+  const backtrack = (index: number): boolean => {
+    if (index === proposalIds.length) return true;
+
+    const proposalId = proposalIds[index];
+    for (const group of groupsByProposal.get(proposalId) ?? []) {
+      if (usedTurns.has(group.index)) continue;
+      if (!evaluarGrupo(state, group, profile, config).viable) continue;
+
+      usedTurns.add(group.index);
+      assignment.push({ proposalId, group });
+
+      if (backtrack(index + 1)) return true;
+
+      assignment.pop();
+      usedTurns.delete(group.index);
+    }
+
+    return false;
+  };
+
+  return backtrack(0) ? [...assignment] : null;
 }
 
 /** Una propuesta se ofrece si AL MENOS un grupo acepta al perfil. */
@@ -361,13 +228,12 @@ export function propuestasDisponibles(
   return ids.filter((id) => puedeAceptar(state, profile, id, config));
 }
 
-/** Una propuesta está completa cuando TODOS sus slots están llenos. */
+/** Una propuesta está completa cuando todos sus slots de curso están llenos. */
 export function propuestaCompleta(
   state: EquityState,
   proposalId: number,
   config: EquityConfig = DEFAULT_EQUITY_CONFIG,
 ): boolean {
-  const overflow = buildOverflowMap(state, config);
   const groups = state.groups.filter((g) => g.proposalId === proposalId);
   if (groups.length === 0) return true;
 
@@ -375,7 +241,7 @@ export function propuestaCompleta(
     Object.keys(state.courseSizes).every(
       (courseId) =>
         countBy(state, (e) => e.groupId === group.id && e.courseId === courseId).total >=
-        slotCapacity(state, group.id, courseId, overflow, config),
+        slotCapacityForCourse(courseId, config),
     ),
   );
 }
