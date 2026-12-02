@@ -92,7 +92,7 @@ Si la app no muestra propuestas, revisá que el seed haya corrido contra la base
 | `PROPOSAL_COUNT` | Cantidad de propuestas | `14` |
 | `GROUPS_PER_PROPOSAL` | Grupos por propuesta | `3` |
 | `CHOICES_PER_STUDENT` | Propuestas que elige cada estudiante | `3` |
-| `BASE_SLOT_CAPACITY` | Cupo base por año+curso+grupo | `2` |
+| `BASE_SLOT_CAPACITY` | Cupo base por año+curso+grupo | `4` |
 | `METRICS_MIN_CELL` | Mínimo de casos para publicar una celda agregada | `3` |
 
 Los parámetros también pueden cambiarse en la fila `equityConfig` de la tabla `Setting`. Si cambiás `PROPOSAL_COUNT` o `GROUPS_PER_PROPOSAL`, volvé a correr `npm run setup` para recrear grupos.
@@ -105,7 +105,7 @@ Los parámetros también pueden cambiarse en la fila `equityConfig` de la tabla 
 | `npm run build` / `npm start` | Build y servidor de producción |
 | `npm run lint` | ESLint |
 | `npm run typecheck` | TypeScript (`tsc --noEmit`) |
-| `npm test` | 27 tests con Vitest (SQLite aislado en `prisma/test.db`) |
+| `npm test` | 30 tests con Vitest (SQLite aislado en `prisma/test.db`) |
 | `npm run db:push` | Sincronizar el schema con la base configurada |
 | `npm run db:seed` | Cargar o completar los datos iniciales (idempotente) |
 | `npm run seed` | Alias de `db:seed` |
@@ -117,7 +117,7 @@ El seed es determinista y genera:
 
 - Los 12 cursos con la nomenclatura exacta: `1°A`, `1°B`, `2°A`, `2°B`, `3°A`, `3°B`, `5°MMO`, `5°IP`, `6°MMO`, `6°IP`, `7°MMO`, `7°IP`. Los 4° años organizan y no se cargan como asistentes.
 - 14 propuestas reales del Foro 2026 (por ejemplo "Ludopatía en la secundaria", "Salud mental y alimentación" y "Ciberbullying en la escuela secundaria"), con 3 grupos cada una.
-- 337 estudiantes: 28 por curso y 29 en `7°IP`. Incluye 8 estudiantes no binaries, 5 que prefirieron no decir y 7 nombres autopercibidos.
+- 337 estudiantes con las cantidades reales de cada curso: 35 en `1°A`, 35 en `1°B`, 34 en `2°A`, 35 en `2°B`, 38 en `3°A`, 38 en `3°B`, 32 en `5°MMO`, 18 en `5°IP`, 23 en `6°MMO`, 13 en `6°IP`, 24 en `7°MMO` y 12 en `7°IP`. Incluye 8 estudiantes no binaries, 5 que prefirieron no decir y 7 nombres autopercibidos.
 - Casos de desbalance estructural: `1°B` tiene mayoría de mujeres y `2°A` mayoría de varones, para probar el algoritmo.
 
 El seed usa `upsert` sobre claves estables (id de curso, id de propuesta, `proposalId + index` de grupo, `nameKey` de estudiante). Correrlo dos veces no duplica registros ni borra inscripciones existentes.
@@ -142,9 +142,10 @@ Ruta `/docentes`, protegida con `TEACHER_PASSWORD` mediante una cookie httpOnly 
 El motor vive en `src/lib/equity.ts` y es una función pura: recibe el estado (grupos, inscripciones, tamaño y composición de cada curso) y devuelve decisiones. La misma función calcula las propuestas disponibles y elige el grupo al confirmar, así que no puede haber diferencia entre "se mostró" y "se asignó".
 
 - **Restricciones duras**: cupo por slot `año + curso + grupo` y tope de estudiantes por año en cada grupo (`ceil(capacidad_del_grupo / 6)`).
-- **Equilibrio F/M**: blando y **proporcional a la composición real del curso**. Un 50/50 fijo dejaría sin lugar a cursos con mayoría de un género; por eso el objetivo por slot es `capacidad × proporción_de_mujeres_del_curso` y se busca con un puntaje. No se infiere género a partir del nombre.
+- **Rotación por turnos**: el índice del grupo (1, 2 o 3) es el turno. Al confirmar, las 3 propuestas se resuelven juntas evaluando las 6 permutaciones posibles; cada estudiante queda con una propuesta en el turno 1, otra en el 2 y otra en el 3. Si ninguna combinación entra, no se crea nada y se ofrecen alternativas.
+- **Equilibrio F/M**: blando y **proporcional a la composición real del curso**. Un 50/50 fijo dejaría sin lugar a cursos con mayoría de un género; por eso el objetivo por slot usa la proporción de mujeres del curso sobre el tamaño real del grupo. No se infiere género a partir del nombre.
 - **No binaries y "prefiero no decir"**: no cuentan para el balance F/M, pero ocupan el slot. El puntaje penaliza repetir personas no binaries en el mismo `grupo + curso`, para distribuirlas entre los 3 grupos sin clustering. Nunca se les asigna un slot binario ni se les infiere sexo.
-- **Capacidad**: `BASE_SLOT_CAPACITY = 2` por curso y grupo. Como `337 × 3 = 1011` participaciones superan los `42 × 12 × 2 = 1008` lugares base, se calculan 3 lugares de overflow para el curso de 29 estudiantes y se asignan de forma determinista entre grupos distintos.
+- **Capacidad**: `BASE_SLOT_CAPACITY = 4` por curso y grupo. El curso más grande necesita `38 × 3 / 42 = 2,71` lugares en promedio; 3 alcanzarían con un reparto perfecto, pero el 4.º absorbe la demanda desigual entre propuestas. Con estos tamaños no hace falta overflow.
 - **Propuesta completa**: se oculta cuando ninguno de sus 3 grupos puede aceptar el perfil del estudiante; globalmente se marca completa cuando todos sus slots están llenos.
 
 Fórmulas clave:
@@ -152,13 +153,15 @@ Fórmulas clave:
 ```text
 participaciones      = estudiantes × CHOICES_PER_STUDENT = 337 × 3 = 1011
 grupos               = PROPOSAL_COUNT × GROUPS_PER_PROPOSAL = 14 × 3 = 42
-lugares base         = grupos × cursos × BASE_SLOT_CAPACITY = 42 × 12 × 2 = 1008
-overflow por curso   = CHOICES_PER_STUDENT × estudiantes_del_curso - grupos × BASE_SLOT_CAPACITY
+lugares base         = grupos × cursos × BASE_SLOT_CAPACITY = 42 × 12 × 4 = 2016
+lugares por curso    = CHOICES_PER_STUDENT × estudiantes_del_curso
+requerido por slot   = estudiantes_del_curso × CHOICES_PER_STUDENT / grupos
+overflow por curso   = max(0, lugares por curso - grupos × BASE_SLOT_CAPACITY)
 máximo por año/grupo = ceil(capacidad_total_del_grupo / 6)
-objetivo F por slot  = round(capacidad_del_slot × mujeres_del_curso / binarios_del_curso)
+objetivo F por slot  = tamaño_real_del_slot × mujeres_del_curso / binarios_del_curso
 ```
 
-Si un slot está lleno se prueba otro grupo de la misma propuesta; si ninguno sirve, la propuesta no se ofrece. La inscripción ordena las propuestas elegidas por escasez antes de asignar.
+Si un slot está lleno se prueba otro turno de la misma propuesta; si ninguno sirve, la propuesta no se ofrece. La inscripción ordena las propuestas elegidas por escasez antes de resolver las 6 permutaciones de turnos.
 
 ## Google Sheets
 

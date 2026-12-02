@@ -9,6 +9,8 @@
  *    porque un 50/50 fijo dejaría sin lugar a cursos desbalanceados.
  *  - No binaries y "prefiero no decir" NO cuentan para el balance F/M, pero
  *    SÍ ocupan el slot y se reparten entre grupos para evitar clustering.
+ *  - El índice del grupo (1, 2 o 3) es el turno de rotación. Un estudiante
+ *    debe quedar en un turno distinto por cada una de sus 3 propuestas.
  */
 
 import {
@@ -206,10 +208,12 @@ export function evaluarGrupo(
   let score = 0;
 
   if (isBinaryGender(profile.gender)) {
-    // Objetivo proporcional al curso: en 1°B (64% mujeres) un slot de 2
-    // apunta a ~1 mujer y ~1 varón; en cursos con mayoría varón, al revés.
-    const targetF = Math.round(capacity * femaleShare(state, profile.courseId));
-    const targetM = capacity - targetF;
+    // Proporción del curso aplicada al tamaño REAL del grupo, no al cupo:
+    // así un grupo a medio llenar no se sobrecarga para llegar a una meta
+    // pensada para el grupo completo.
+    const nextTotal = slot.total + 1;
+    const targetF = nextTotal * femaleShare(state, profile.courseId);
+    const targetM = nextTotal - targetF;
     const nextF = slot.Femenino + (profile.gender === "Femenino" ? 1 : 0);
     const nextM = slot.Masculino + (profile.gender === "Masculino" ? 1 : 0);
     score += 10 * (Math.abs(nextF - targetF) + Math.abs(nextM - targetM));
@@ -250,6 +254,87 @@ export function elegirGrupo(
     if (evaluation.score < bestScore) {
       best = group;
       bestScore = evaluation.score;
+    }
+  }
+
+  return best;
+}
+
+export interface TurnAssignment {
+  proposalId: number;
+  group: GroupInfo;
+}
+
+/** Permutaciones de 0..n-1. Para 3 turnos son solo 6 combinaciones. */
+function permutations(n: number): number[][] {
+  if (n === 0) return [[]];
+  const result: number[][] = [];
+  for (const previous of permutations(n - 1)) {
+    for (let position = 0; position <= previous.length; position++) {
+      result.push([
+        ...previous.slice(0, position),
+        n - 1,
+        ...previous.slice(position),
+      ]);
+    }
+  }
+  return result;
+}
+
+/**
+ * Asigna las propuestas elegidas a turnos distintos (uno por grupo 1, 2 y 3).
+ * Prueba las 6 permutaciones posibles y devuelve la de mejor puntaje, o `null`
+ * si no hay forma de ubicar las 3 propuestas en 3 turnos diferentes.
+ *
+ * Cada grupo pertenece a una sola propuesta y a un solo turno, así que evaluar
+ * los pares (propuesta, turno) por separado es suficiente: no hay interacción
+ * de cupo entre las asignaciones del mismo estudiante.
+ */
+export function asignarTurnos(
+  state: EquityState,
+  profile: Profile,
+  proposalIds: number[],
+  config: EquityConfig = DEFAULT_EQUITY_CONFIG,
+): TurnAssignment[] | null {
+  const turns = config.groupsPerProposal;
+  if (proposalIds.length !== turns || turns === 0) return null;
+
+  const overflow = buildOverflowMap(state, config);
+  const candidates = proposalIds.map((proposalId) => {
+    const byIndex = new Map(
+      state.groups
+        .filter((group) => group.proposalId === proposalId)
+        .map((group) => [group.index, group]),
+    );
+    return Array.from({ length: turns }, (_, turn) => {
+      const group = byIndex.get(turn + 1);
+      if (!group) return null;
+      const evaluation = evaluarGrupo(state, group, profile, overflow, config);
+      return evaluation.viable ? { group, score: evaluation.score } : null;
+    });
+  });
+
+  let best: TurnAssignment[] | null = null;
+  let bestScore = Infinity;
+
+  for (const permutation of permutations(turns)) {
+    let score = 0;
+    const assignment: TurnAssignment[] = [];
+    let valid = true;
+
+    for (const [index, proposalId] of proposalIds.entries()) {
+      const candidate = candidates[index][permutation[index]];
+      if (!candidate) {
+        valid = false;
+        break;
+      }
+      score += candidate.score;
+      assignment.push({ proposalId, group: candidate.group });
+    }
+
+    if (valid && score < bestScore) {
+      best = assignment;
+      bestScore = score;
     }
   }
 

@@ -87,21 +87,26 @@ describe("motor de equidad: año y curso (restricción dura)", () => {
       for (const group of groups) {
         expect(
           enrollmentsOfGroup(state, group.id).filter((e) => e.courseId === courseId).length,
-        ).toBeLessThanOrEqual(2);
+        ).toBeLessThanOrEqual(4);
       }
     }
   });
 
   it("deja de ofrecer la propuesta cuando el slot del curso está lleno en los 3 grupos", () => {
     const state = balancedState();
+    const genders: Gender[] = ["Femenino", "Masculino", "No binario", "Prefiero no decir"];
     for (let i = 0; i < 3; i++) {
       const group = state.groups.find(
         (g) => g.proposalId === 1 && g.index === i + 1,
       )!;
-      state.enrollments.push(
-        { groupId: group.id, proposalId: 1, courseId: "1°A", gender: "Femenino" },
-        { groupId: group.id, proposalId: 1, courseId: "1°A", gender: "Masculino" },
-      );
+      for (const gender of genders) {
+        state.enrollments.push({
+          groupId: group.id,
+          proposalId: 1,
+          courseId: "1°A",
+          gender,
+        });
+      }
     }
 
     expect(puedeAceptar(state, { courseId: "1°A", gender: "Femenino" }, 1)).toBe(false);
@@ -226,42 +231,35 @@ describe("motor de equidad: personas no binaries", () => {
 });
 
 describe("capacidad y overflow", () => {
-  it("calcula 3 lugares extra para el curso de 29 estudiantes", () => {
+  it("con los cursos reales alcanza con 4 lugares y no hace falta overflow", () => {
     const state = balancedState();
     const overflow = buildOverflowMap(state);
-    expect([...overflow.values()].reduce((a, b) => a + b, 0)).toBe(3);
-    expect(overflow.size).toBe(3);
+    expect(overflow.size).toBe(0);
 
-    for (const [key, extra] of overflow) {
-      const [groupId, courseId] = key.split("|");
-      expect(courseId).toBe("7°IP");
-      expect(extra).toBe(1);
-      expect(
-        slotCapacity(state, Number(groupId), courseId, overflow),
-      ).toBe(3);
+    // El curso más grande tiene 38 estudiantes: 38 × 3 / 42 = 2,71, así que
+    // 3 lugares alcanzan en promedio y el 4.º absorbe el reparto desigual.
+    for (const courseId of COURSE_IDS) {
+      for (const group of state.groups) {
+        expect(slotCapacity(state, group.id, courseId, overflow)).toBe(4);
+      }
     }
   });
 
   it("marca una propuesta como completa cuando todos sus slots están llenos", () => {
     const state = balancedState();
     const groups = state.groups.filter((g) => g.proposalId === 1);
+    const genders: Gender[] = ["Femenino", "Masculino", "No binario", "Prefiero no decir"];
     for (const group of groups) {
       for (const courseId of COURSE_IDS) {
-        state.enrollments.push(
-          { groupId: group.id, proposalId: 1, courseId, gender: "Femenino" },
-          { groupId: group.id, proposalId: 1, courseId, gender: "Masculino" },
-        );
+        for (const gender of genders) {
+          state.enrollments.push({
+            groupId: group.id,
+            proposalId: 1,
+            courseId,
+            gender,
+          });
+        }
       }
-    }
-    // Los 3 lugares de overflow del curso de 29 estudiantes también se llenan.
-    for (const key of buildOverflowMap(state).keys()) {
-      const [groupId, courseId] = key.split("|");
-      state.enrollments.push({
-        groupId: Number(groupId),
-        proposalId: 1,
-        courseId,
-        gender: "No binario",
-      });
     }
 
     expect(propuestaCompleta(state, 1)).toBe(true);

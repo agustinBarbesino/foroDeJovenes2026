@@ -1,6 +1,7 @@
 import type { Prisma } from "@prisma/client";
 import { prisma } from "./db";
 import {
+  asignarTurnos,
   buildOverflowMap,
   elegirGrupo,
   evaluarGrupo,
@@ -147,21 +148,24 @@ export async function inscribir(input: InscripcionInput): Promise<EnrollmentResu
           };
           state.courseGenders[input.curso][input.genero]++;
 
-          const asignaciones: EnrollmentSuccess["asignaciones"] = [];
-          for (const proposalId of ordered) {
-            const group = elegirGrupo(state, profile, proposalId, config);
-            if (!group) {
-              // No debería pasar: ya validamos, pero abortamos antes de dejar
-              // una inscripción incompleta.
-              throw new EnrollmentConflict({
-                ok: false,
-                code: "unavailable",
-                message: "Una propuesta se completó recién ahora. Probá de nuevo.",
-                sinCupo: [proposalId],
-                alternativas: propuestasDisponibles(state, profile, config),
-              });
-            }
+          // Las 3 propuestas se resuelven juntas: cada una va a un turno
+          // distinto (grupo 1, 2 o 3). Sin esto, un estudiante podía quedar
+          // con dos propuestas en el mismo turno.
+          const matching = asignarTurnos(state, profile, ordered, config);
+          if (!matching) {
+            throw new EnrollmentConflict({
+              ok: false,
+              code: "unavailable",
+              message:
+                "Esas 3 propuestas no se pueden ubicar en 3 turnos distintos. Cambiá una de las propuestas.",
+              alternativas: propuestasDisponibles(state, profile, config).filter(
+                (id) => !selectedIds.includes(id),
+              ),
+            });
+          }
 
+          const asignaciones: EnrollmentSuccess["asignaciones"] = [];
+          for (const { proposalId, group } of matching) {
             await tx.enrollment.create({
               data: {
                 studentId: student.id,

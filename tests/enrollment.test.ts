@@ -49,6 +49,10 @@ describe("inscripción atómica", () => {
     if (!result.ok) return;
 
     expect(result.asignaciones).toHaveLength(3);
+    expect(new Set(result.asignaciones.map((a) => a.grupo)).size).toBe(3);
+    expect(new Set(result.asignaciones.map((a) => a.grupo))).toEqual(
+      new Set([1, 2, 3]),
+    );
     const student = await prisma.student.findUnique({
       where: { nameKey: buildNameKey("Prueba", "Estudiante", "1°A") },
     });
@@ -73,22 +77,15 @@ describe("inscripción atómica", () => {
     });
     const students = await prisma.student.findMany({
       where: { courseId: "1°A" },
-      take: groups.length * 2,
+      take: groups.length * 4,
     });
     for (const [index, group] of groups.entries()) {
       await prisma.enrollment.createMany({
-        data: [
-          {
-            studentId: students[index * 2].id,
-            proposalId: 1,
-            groupId: group.id,
-          },
-          {
-            studentId: students[index * 2 + 1].id,
-            proposalId: 1,
-            groupId: group.id,
-          },
-        ],
+        data: [0, 1, 2, 3].map((offset) => ({
+          studentId: students[index * 4 + offset].id,
+          proposalId: 1,
+          groupId: group.id,
+        })),
       });
     }
 
